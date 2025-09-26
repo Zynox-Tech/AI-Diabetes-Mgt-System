@@ -140,32 +140,144 @@ JSON schema example:
 		_lastResponses['usdaDetail'] = detailJson;
 		final nutrients = detailJson['foodNutrients'] as List? ?? [];
 
-		double getN(String name) {
+		double _asDouble(dynamic v) {
+			if (v is num) return v.toDouble();
+			if (v is String) return double.tryParse(v) ?? 0.0;
+			return 0.0;
+		}
+
+		double getNExact(String name) {
 			final match = nutrients.firstWhere(
 				(n) => (n['nutrient']?['name'] ?? '').toString().toLowerCase() == name.toLowerCase(),
 				orElse: () => null,
 			);
 			if (match == null) return 0;
-			return (match['amount'] ?? 0).toDouble();
+			return _asDouble(match['amount'] ?? match['value']);
 		}
 
-		final per100Calories = getN('Energy');
-		final per100Carbs = getN('Carbohydrate, by difference');
-		final per100Sugar = getN('Sugars, total including NLEA');
-		final per100Protein = getN('Protein');
-		final per100Fat = getN('Total lipid (fat)');
+		double getNById(int id) {
+			final match = nutrients.firstWhere(
+				(n) => (n['nutrient']?['id'] ?? -1) == id,
+				orElse: () => null,
+			);
+			if (match == null) return 0;
+			return _asDouble(match['amount'] ?? match['value']);
+		}
 
-		final factor = analysis.estimatedPortionGrams / 100.0;
+		double getNAny(List<String> names) {
+			for (final n in names) {
+				final v = getNExact(n);
+				if (v != 0) return v;
+			}
+			return 0;
+		}
+
+		// Try primary: per-100g from foodNutrients
+		double per100Calories = getNAny(['Energy', 'Energy (Atwater General Factors)']);
+		double per100Carbs = getNAny(['Carbohydrate, by difference', 'Carbohydrate']);
+		double per100Sugar = getNAny(['Sugars, total including NLEA', 'Sugars, total', 'Sugar', 'Total sugars', 'Total Sugars']);
+		if (per100Sugar == 0) {
+			// Fallback by nutrient ID for total sugars
+			per100Sugar = getNById(2000);
+		}
+		double per100Protein = getNAny(['Protein']);
+		double per100Fat = getNAny(['Total lipid (fat)', 'Fatty acids, total']);
+		double per100Fiber = getNAny(['Fiber, total dietary', 'Dietary fiber', 'Fiber']);
+
+		final portionGrams = analysis.estimatedPortionGrams.toDouble();
+		double portionCalories;
+		double portionCarbs;
+		double portionSugar;
+		double portionProtein;
+		double portionFat;
+		double portionFiber;
+		int per100gCaloriesInt;
+
+		bool hasAnyPer100 = (per100Calories + per100Carbs + per100Sugar + per100Protein + per100Fat + per100Fiber) > 0;
+		if (hasAnyPer100) {
+			final factor = portionGrams / 100.0;
+			portionCalories = per100Calories * factor;
+			portionCarbs = per100Carbs * factor;
+			portionSugar = per100Sugar * factor;
+			portionProtein = per100Protein * factor;
+			portionFat = per100Fat * factor;
+			portionFiber = per100Fiber * factor;
+			per100gCaloriesInt = per100Calories.toInt();
+			// If sugar remained zero but label has sugars, use label-based sugar scaling only
+			if (portionSugar == 0) {
+				final label = detailJson['labelNutrients'] as Map<String, dynamic>?;
+				final servingSize = _asDouble(detailJson['servingSize']);
+				final servingUnit = (detailJson['servingSizeUnit'] ?? '').toString().toLowerCase();
+				if (label != null) {
+					final lSugar = _asDouble(label['sugars']?['value']);
+					if (servingUnit == 'g' && servingSize > 0 && lSugar > 0) {
+						final perGramSugar = lSugar / servingSize;
+						portionSugar = perGramSugar * portionGrams;
+					} else if (lSugar > 0) {
+						portionSugar = lSugar; // per serving
+					}
+				}
+			}
+		} else {
+			// Fallback: labelNutrients (often per serving)
+			final label = detailJson['labelNutrients'] as Map<String, dynamic>?;
+			final servingSize = _asDouble(detailJson['servingSize']);
+			final servingUnit = (detailJson['servingSizeUnit'] ?? '').toString().toLowerCase();
+			double labelOf(String key) => _asDouble(label?[key]?['value']);
+			final lCal = labelOf('calories');
+			final lCarb = labelOf('carbohydrates');
+			final lSugar = labelOf('sugars');
+			final lProt = labelOf('protein');
+			final lFat = labelOf('fat');
+			final lFib = labelOf('fiber');
+
+			if (label != null && servingUnit == 'g' && servingSize > 0) {
+				final perGramCal = lCal / servingSize;
+				final perGramCarb = lCarb / servingSize;
+				final perGramSugar = lSugar / servingSize;
+				final perGramProt = lProt / servingSize;
+				final perGramFat = lFat / servingSize;
+				final perGramFib = lFib / servingSize;
+
+				portionCalories = perGramCal * portionGrams;
+				portionCarbs = perGramCarb * portionGrams;
+				portionSugar = perGramSugar * portionGrams;
+				portionProtein = perGramProt * portionGrams;
+				portionFat = perGramFat * portionGrams;
+				portionFiber = perGramFib * portionGrams;
+				per100gCaloriesInt = (perGramCal * 100).round();
+			} else if (label != null) {
+				// Unit not grams or missing; use per-serving values as portion
+				portionCalories = lCal;
+				portionCarbs = lCarb;
+				portionSugar = lSugar;
+				portionProtein = lProt;
+				portionFat = lFat;
+				portionFiber = lFib;
+				per100gCaloriesInt = 0; // unknown
+			} else {
+				// No data available
+				portionCalories = 0;
+				portionCarbs = 0;
+				portionSugar = 0;
+				portionProtein = 0;
+				portionFat = 0;
+				portionFiber = 0;
+				per100gCaloriesInt = 0;
+			}
+		}
+
 		final facts = NutritionFacts(
-			calories: per100Calories * factor,
-			carbs: per100Carbs * factor,
-			sugar: per100Sugar * factor,
-			protein: per100Protein * factor,
-			fat: per100Fat * factor,
+			calories: portionCalories,
+			carbs: portionCarbs,
+			sugar: portionSugar,
+			fiber: portionFiber,
+			protein: portionProtein,
+			fat: portionFat,
 			portionGrams: analysis.estimatedPortionGrams,
-			per100gCalories: per100Calories.toInt(),
+			per100gCalories: per100gCaloriesInt,
 		);
-		_log('USDA enrich DONE calories=${facts.calories.toStringAsFixed(1)} carbs=${facts.carbs.toStringAsFixed(1)} sugar=${facts.sugar.toStringAsFixed(1)} factor=${factor.toStringAsFixed(2)}');
+		_log('USDA enrich DONE calories=${facts.calories.toStringAsFixed(1)} carbs=${facts.carbs.toStringAsFixed(1)} sugar=${facts.sugar.toStringAsFixed(1)} fiber=${facts.fiber.toStringAsFixed(1)} protein=${facts.protein.toStringAsFixed(1)} fat=${facts.fat.toStringAsFixed(1)}');
 		return facts;
 	}
 
@@ -176,7 +288,7 @@ JSON schema example:
 		return 'Low';
 	}
 
-	// 5. Meal plan generation with Gemini text model
+	// 5. Meal plan generation with Gemini text model (no lifestyle section)
 		Future<MealAndLifestylePlan> generateMealPlan({required UserProfile profile, required FoodAnalysis analysis, bool forceNew = false, String? preferences}) async {
 		final apiKey = ApiKeys.gemini;
 		if (apiKey.isEmpty) throw Exception('Missing GEMINI_API_KEY');
@@ -210,11 +322,10 @@ User preferences (optional): ${preferences ?? 'none provided'}
 
 TASK:
 1) Provide 1-day meal plan (breakfast, snack, lunch, snack, dinner) array: mealType, name, portionGrams, calories, carbs, sugar.
-2) Provide lifestylePlan object: exercise, hydration, sleep.
-3) Provide notes string.
-4) If this is a re-generation request, vary the choices from typical options while keeping macros appropriate for the profile and recent glucose readings.
+2) Provide notes string.
+3) If this is a re-generation request, vary the choices from typical options while keeping macros appropriate for the profile and recent glucose readings.
 JSON example:
-{"mealPlan":[{"mealType":"breakfast","name":"Oatmeal","portionGrams":150,"calories":220,"carbs":32,"sugar":5}],"lifestylePlan":{"exercise":"30 min walk","hydration":"2.5L water","sleep":"7-8h"},"notes":"Focus on balanced carb distribution."}
+{"mealPlan":[{"mealType":"breakfast","name":"Oatmeal","portionGrams":150,"calories":220,"carbs":32,"sugar":5}],"notes":"Focus on balanced carb distribution."}
 ''';
 		final body = {
 			'contents': [
@@ -234,7 +345,7 @@ JSON example:
 		final jsonResult = jsonDecode(_extractJson(text));
 		final plan = MealAndLifestylePlan.fromGeminiJson(jsonResult);
 		_lastResponses['geminiMealPlanParsed'] = jsonResult;
-		_log('mealPlan DONE meals=${plan.mealPlan.length} lifestyle=(exercise:${plan.lifestylePlan.exercise.isNotEmpty}, hydration:${plan.lifestylePlan.hydration.isNotEmpty}, sleep:${plan.lifestylePlan.sleep.isNotEmpty})');
+		_log('mealPlan DONE meals=${plan.mealPlan.length}');
 		_mealPlanCache[key] = plan;
 		return plan;
 	}

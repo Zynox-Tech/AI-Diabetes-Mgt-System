@@ -161,7 +161,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         text: "Hello! I'm your AI diabetes assistant. I focus on safe, diabetes-friendly advice. I can help you with:\n\n"
             "🍽️ Personalized meal planning\n"
             "📊 Understanding glucose readings\n"
-            "🏃 Lifestyle recommendations\n\n"
+            "💡 Diabetes tips\n\n"
             "Choose a quick option below or type your question:",
         isUser: false,
         timestamp: DateTime.now(),
@@ -913,6 +913,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         calories: 0,
         carbs: 0,
         sugar: 0,
+  fiber: 0,
         protein: 0,
         fat: 0,
         portionGrams: 0,
@@ -945,11 +946,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     for (final m in plan.mealPlan) {
       b.writeln('- ${m.mealType}: ${m.name} • ${m.portionGrams}g • Cal ${m.calories.toStringAsFixed(0)} • C ${m.carbs.toStringAsFixed(1)} • S ${m.sugar.toStringAsFixed(1)}');
     }
-    b.writeln('');
-    b.writeln('Lifestyle:');
-    b.writeln('• Exercise: ${plan.lifestylePlan.exercise}');
-    b.writeln('• Hydration: ${plan.lifestylePlan.hydration}');
-    b.writeln('• Sleep: ${plan.lifestylePlan.sleep}');
+  b.writeln('');
     if (plan.notes.isNotEmpty) {
       b.writeln('');
       b.writeln('Notes: ${plan.notes}');

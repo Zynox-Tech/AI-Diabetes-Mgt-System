@@ -20,16 +20,10 @@ class ParsedMeal {
 
 class ParsedPlan {
   final List<ParsedMeal> meals;
-  final String? exercise;
-  final String? hydration;
-  final String? sleep;
   final String? notes;
 
   ParsedPlan({
     required this.meals,
-    this.exercise,
-    this.hydration,
-    this.sleep,
     this.notes,
   });
 }
@@ -37,9 +31,6 @@ class ParsedPlan {
 ParsedPlan parseMealPlan(String text) {
   final lines = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
   final meals = <ParsedMeal>[];
-  String? exercise;
-  String? hydration;
-  String? sleep;
   String? notes;
   for (final l in lines) {
     if (l.startsWith('- ')) {
@@ -76,17 +67,11 @@ ParsedPlan parseMealPlan(String text) {
         }
         meals.add(ParsedMeal(mealType: mealType, name: name, grams: grams, calories: cal, carbs: carbs, sugar: sugar));
       }
-    } else if (l.toLowerCase().startsWith('• exercise:') || l.toLowerCase().startsWith('exercise:')) {
-      exercise = l.split(':').sublist(1).join(':').trim();
-    } else if (l.toLowerCase().startsWith('• hydration:') || l.toLowerCase().startsWith('hydration:')) {
-      hydration = l.split(':').sublist(1).join(':').trim();
-    } else if (l.toLowerCase().startsWith('• sleep:') || l.toLowerCase().startsWith('sleep:')) {
-      sleep = l.split(':').sublist(1).join(':').trim();
     } else if (l.toLowerCase().startsWith('notes:')) {
       notes = l.split(':').sublist(1).join(':').trim();
     }
   }
-  return ParsedPlan(meals: meals, exercise: exercise, hydration: hydration, sleep: sleep, notes: notes);
+  return ParsedPlan(meals: meals, notes: notes);
 }
 
 String _mealEmoji(String type) {
@@ -109,7 +94,7 @@ class MealPlanView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parsed = parseMealPlan(planText);
-    if (parsed.meals.isEmpty && parsed.exercise == null && parsed.hydration == null && parsed.sleep == null) {
+  if (parsed.meals.isEmpty) {
       // Fallback to plain text
       return Text(
         planText,
@@ -124,9 +109,6 @@ class MealPlanView extends StatelessWidget {
         // Meals
         ...meals.map((m) => _mealCard(context, m, compact: compact)).toList(),
         if (!compact) const SizedBox(height: 12),
-        // Lifestyle
-        if (parsed.exercise != null || parsed.hydration != null || parsed.sleep != null)
-          _lifestyleCard(context, parsed),
         if (!compact && parsed.notes != null && parsed.notes!.isNotEmpty) ...[
           const SizedBox(height: 12),
           _notesCard(context, parsed.notes!),
@@ -177,45 +159,6 @@ class MealPlanView extends StatelessWidget {
             )
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _lifestyleCard(BuildContext context, ParsedPlan plan) {
-    Widget row(String emoji, String title, String? text, Color color) {
-      if (text == null || text.isEmpty) return const SizedBox.shrink();
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(emoji, style: const TextStyle(fontSize: 16)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: color)),
-              const SizedBox(height: 2),
-              Text(text, style: TextStyle(color: Colors.grey[800])),
-            ]),
-          )
-        ],
-      );
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Lifestyle Recommendations ✨', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 8),
-          if (plan.exercise != null) row('🏃‍♂️', 'Exercise', plan.exercise, Colors.green),
-          if (plan.hydration != null) ...[
-            const SizedBox(height: 8),
-            row('💧', 'Hydration', plan.hydration, Colors.blue),
-          ],
-          if (plan.sleep != null) ...[
-            const SizedBox(height: 8),
-            row('😴', 'Sleep', plan.sleep, Colors.indigo),
-          ],
-        ]),
       ),
     );
   }

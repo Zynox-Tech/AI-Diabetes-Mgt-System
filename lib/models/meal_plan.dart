@@ -27,30 +27,14 @@ class MealItem {
 			};
 }
 
-class LifestylePlan {
-	final String exercise;
-	final String hydration;
-	final String sleep;
-
-	LifestylePlan({required this.exercise, required this.hydration, required this.sleep});
-
-	Map<String, dynamic> toMap() => {
-				'exercise': exercise,
-				'hydration': hydration,
-				'sleep': sleep,
-			};
-}
-
 class MealAndLifestylePlan {
 	final List<MealItem> mealPlan;
-	final LifestylePlan lifestylePlan;
 	final String notes;
 
-	MealAndLifestylePlan({required this.mealPlan, required this.lifestylePlan, required this.notes});
+	MealAndLifestylePlan({required this.mealPlan, required this.notes});
 
 	Map<String, dynamic> toMap() => {
 				'mealPlan': mealPlan.map((m) => m.toMap()).toList(),
-				'lifestylePlan': lifestylePlan.toMap(),
 				'notes': notes,
 			};
 
@@ -68,14 +52,8 @@ class MealAndLifestylePlan {
 					);
 				}).toList() ??
 				[];
-		final lifestyle = json['lifestylePlan'] ?? {};
 		return MealAndLifestylePlan(
 			mealPlan: mealItems,
-			lifestylePlan: LifestylePlan(
-				exercise: lifestyle['exercise'] ?? '',
-				hydration: lifestyle['hydration'] ?? '',
-				sleep: lifestyle['sleep'] ?? '',
-			),
 			notes: json['notes'] ?? '',
 		);
 	}

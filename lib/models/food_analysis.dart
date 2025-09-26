@@ -67,6 +67,7 @@ class NutritionFacts {
 	final double calories;
 	final double carbs;
 	final double sugar;
+	final double fiber;
 	final double protein;
 	final double fat;
 	final int portionGrams;
@@ -76,6 +77,7 @@ class NutritionFacts {
 		required this.calories,
 		required this.carbs,
 		required this.sugar,
+		required this.fiber,
 		required this.protein,
 		required this.fat,
 		required this.portionGrams,
@@ -86,6 +88,7 @@ class NutritionFacts {
 				'calories': calories,
 				'carbs': carbs,
 				'sugar': sugar,
+				'fiber': fiber,
 				'protein': protein,
 				'fat': fat,
 				'portionGrams': portionGrams,

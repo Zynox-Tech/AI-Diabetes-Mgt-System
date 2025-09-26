@@ -252,6 +252,7 @@ class UserService extends ChangeNotifier {
           calories: 0,
           carbs: 0,
           sugar: 0,
+          fiber: 0,
           protein: 0,
           fat: 0,
           portionGrams: 0,
@@ -287,11 +288,7 @@ class UserService extends ChangeNotifier {
     for (final m in plan.mealPlan) {
       b.writeln('- ${m.mealType}: ${m.name} • ${m.portionGrams}g • Cal ${m.calories.toStringAsFixed(0)} • C ${m.carbs.toStringAsFixed(1)} • S ${m.sugar.toStringAsFixed(1)}');
     }
-    b.writeln('');
-    b.writeln('Lifestyle:');
-    b.writeln('• Exercise: ${plan.lifestylePlan.exercise}');
-    b.writeln('• Hydration: ${plan.lifestylePlan.hydration}');
-    b.writeln('• Sleep: ${plan.lifestylePlan.sleep}');
+  b.writeln('');
     if (plan.notes.isNotEmpty) {
       b.writeln('');
       b.writeln('Notes: ${plan.notes}');

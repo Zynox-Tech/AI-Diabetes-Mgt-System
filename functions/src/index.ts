@@ -27,7 +27,7 @@ async function callGeminiImageModel(imageUrl: string, params: any) {
   return response.data;
 }
 
-// Helper: Call Gemini text model (meal plan/lifestyle)
+// Helper: Call Gemini text model (meal plan only)
 async function callGeminiTextModel(prompt: string) {
   const response = await axios.post(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent",
@@ -52,16 +52,26 @@ async function usdaSearchAndFetch(foodName: string) {
 
 // Helper: Extract nutrients
 function extractNutrients(usdaFood: any) {
-  const nutrients = { calories: 0, carbs: 0, sugar: 0, protein: 0, fat: 0 };
-  if (!usdaFood || !usdaFood.foodNutrients) return nutrients;
-  for (const n of usdaFood.foodNutrients) {
-    if (n.nutrientName === "Energy") nutrients.calories = n.value;
-    if (n.nutrientName === "Carbohydrate, by difference") nutrients.carbs = n.value;
-    if (n.nutrientName === "Sugars, total including NLEA") nutrients.sugar = n.value;
-    if (n.nutrientName === "Protein") nutrients.protein = n.value;
-    if (n.nutrientName === "Total lipid (fat)") nutrients.fat = n.value;
-  }
-  return nutrients;
+  const out = { calories: 0, carbs: 0, sugar: 0, protein: 0, fat: 0, fiber: 0 } as any;
+  if (!usdaFood || !usdaFood.foodNutrients) return out;
+  const list = usdaFood.foodNutrients as any[];
+  const get = (names: string[]) => {
+    for (const n of list) {
+      const name = (n.nutrientName || n.nutrient?.name || '').toString().toLowerCase();
+      if (names.some(x => name === x.toLowerCase())) {
+        const v = n.amount ?? n.value;
+        return typeof v === 'number' ? v : parseFloat(v || '0') || 0;
+      }
+    }
+    return 0;
+  };
+  out.calories = get(["Energy", "Energy (Atwater General Factors)"]);
+  out.carbs = get(["Carbohydrate, by difference", "Carbohydrate"]);
+  out.sugar = get(["Sugars, total including NLEA", "Sugars, total", "Sugar"]);
+  out.protein = get(["Protein"]);
+  out.fat = get(["Total lipid (fat)", "Fatty acids, total"]);
+  out.fiber = get(["Fiber, total dietary", "Dietary fiber", "Fiber"]);
+  return out;
 }
 
 // Helper: Glucose risk logic
@@ -88,10 +98,48 @@ export const analyzeFood = functions.https.onCall(async (data, context) => {
   // 3. USDA lookup
   const usdaFood = await usdaSearchAndFetch(foodName);
   const nutrientsPer100g = extractNutrients(usdaFood);
+  let calories = 0, carbs = 0, sugar = 0, protein = 0, fat = 0, fiber = 0;
   const factor = portionGrams / 100;
-  const calories = nutrientsPer100g.calories * factor;
-  const carbs = nutrientsPer100g.carbs * factor;
-  const sugar = nutrientsPer100g.sugar * factor;
+  const sumPer100 = (nutrientsPer100g.calories || 0) + (nutrientsPer100g.carbs || 0) + (nutrientsPer100g.sugar || 0) + ((nutrientsPer100g as any).protein || 0) + ((nutrientsPer100g as any).fat || 0) + ((nutrientsPer100g as any).fiber || 0);
+  if (sumPer100 > 0) {
+    calories = nutrientsPer100g.calories * factor;
+    carbs = nutrientsPer100g.carbs * factor;
+    sugar = nutrientsPer100g.sugar * factor;
+    protein = (nutrientsPer100g as any).protein * factor;
+    fat = (nutrientsPer100g as any).fat * factor;
+    fiber = (nutrientsPer100g as any).fiber * factor;
+  } else {
+    // labelNutrients fallback (per serving)
+    const label = usdaFood?.labelNutrients;
+    const servingSize = parseFloat((usdaFood?.servingSize ?? '0').toString());
+    const servingUnit = (usdaFood?.servingSizeUnit || '').toString().toLowerCase();
+    const gv = (k: string) => {
+      const v = label?.[k]?.value;
+      return typeof v === 'number' ? v : parseFloat(v || '0') || 0;
+    };
+    const lCal = gv('calories');
+    const lCarb = gv('carbohydrates');
+    const lSugar = gv('sugars');
+    const lProt = gv('protein');
+    const lFat = gv('fat');
+    const lFib = gv('fiber');
+    if (label && servingUnit === 'g' && servingSize > 0) {
+      const perGramCal = lCal / servingSize;
+      const perGramCarb = lCarb / servingSize;
+      const perGramSugar = lSugar / servingSize;
+      const perGramProt = lProt / servingSize;
+      const perGramFat = lFat / servingSize;
+      const perGramFib = lFib / servingSize;
+      calories = perGramCal * portionGrams;
+      carbs = perGramCarb * portionGrams;
+      sugar = perGramSugar * portionGrams;
+      protein = perGramProt * portionGrams;
+      fat = perGramFat * portionGrams;
+      fiber = perGramFib * portionGrams;
+    } else if (label) {
+      calories = lCal; carbs = lCarb; sugar = lSugar; protein = lProt; fat = lFat; fiber = lFib;
+    }
+  }
 
   // 4. Glucose risk
   const glucoseRisk = computeGlucoseRisk(carbs, sugar);
@@ -103,11 +151,11 @@ export const analyzeFood = functions.https.onCall(async (data, context) => {
   // Defensive: ensure userProfile is always an object
   const safeProfile = userProfile || {};
 
-  // 6. Build prompt for Gemini text model
+  // 6. Build prompt for Gemini text model (meal plan only)
   const planPrompt = `
 SYSTEM: You are a cautious nutrition assistant for diabetic adults. Always include a short health disclaimer and keep recommendations conservative. Return JSON only.
 
-USER: Use the following user profile and current meal analysis to create a personalized meal plan for one day and a short lifestyle plan.
+USER: Use the following user profile and current meal analysis to create a personalized meal plan for one day.
 
 Profile:
 - age: ${safeProfile.age || ""}
@@ -124,8 +172,7 @@ CurrentFood:
 
 TASK:
 1) Create a 1-day meal plan (breakfast, mid-morning snack, lunch, afternoon snack, dinner) aimed to limit post-prandial glucose spikes given the profile. For each meal include: name, ingredients, approximate portion (grams), estimated calories, carbs, sugar.
-2) Create a short lifestyle plan: simple exercise suggestion (duration), hydration targets, sleep tip.
-3) Return JSON: { "mealPlan": [...], "lifestylePlan": {...}, "notes": "..." }
+2) Return JSON: { "mealPlan": [...], "notes": "..." }
 `;
 
   const planResp = await callGeminiTextModel(planPrompt);
@@ -140,10 +187,12 @@ TASK:
       calories,
       carbs,
       sugar,
+  protein,
+  fat,
+  fiber,
       glucoseRisk,
     },
-    mealPlan: planResp.mealPlan || {},
-    lifestylePlan: planResp.lifestylePlan || {},
+  mealPlan: planResp.mealPlan || {},
     warnings: ["Not medical advice. Consult your clinician for treatment/insulin dosing.", ...(geminiResp.confidence && geminiResp.confidence < 0.6 ? ["Low confidence in food recognition. Please confirm."] : [])]
   };
 

@@ -20,7 +20,6 @@ class FoodScannerScreen extends StatefulWidget {
 class _FoodScannerScreenState extends State<FoodScannerScreen> {
   final ImagePicker _picker = ImagePicker();
   File? _selectedImage;
-  final _foodNameController = TextEditingController();
   final _descriptionController = TextEditingController();
   Map<String, dynamic>? _analysisResult;
   bool _loading = false;
@@ -41,7 +40,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
   ];
 
   final List<String> _oilUsages = [
-    'None', 'Light (1 tsp)', 'Medium (1 tbsp)', 'Heavy (2+ tbsp)'
+  'None', 'Light', 'Medium', 'Heavy'
   ];
 
   final List<String> _portionSizes = [
@@ -60,7 +59,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
         setState(() {
           _selectedImage = File(image.path);
           _analysisResult = null;
-          _foodNameController.clear();
           _descriptionController.clear();
         });
       }
@@ -74,10 +72,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
   Future<void> _analyzeFood() async {
     if (_selectedImage == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select an image first')));
-      return;
-    }
-    if (_foodNameController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter food name')));
       return;
     }
 
@@ -156,6 +150,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
            'calories': analysis.nutrition?.calories ?? 0.0,
            'carbs': analysis.nutrition?.carbs ?? 0.0,
            'sugar': analysis.nutrition?.sugar ?? 0.0,
+           'protein': analysis.nutrition?.protein ?? 0.0,
+           'fat': analysis.nutrition?.fat ?? 0.0,
+           'fiber': analysis.nutrition?.fiber ?? 0.0,
            'glucoseImpact': impactScore,
            'recommendations': recs,
          };
@@ -179,7 +176,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
          calories: analysis.nutrition?.calories ?? 0.0,
          glucoseImpact: impactScore,
          imageUrl: null,
-         description: 'Portion: ${analysis.estimatedPortionGrams}g • Risk: ${analysis.glucoseRisk} • Confidence: ${(analysis.confidence * 100).toStringAsFixed(1)}%\nCarbs: ${(analysis.nutrition?.carbs ?? 0).toStringAsFixed(1)}g • Sugar: ${(analysis.nutrition?.sugar ?? 0).toStringAsFixed(1)}g',
+         description: 'Portion: ${analysis.estimatedPortionGrams}g • Risk: ${analysis.glucoseRisk} • Confidence: ${(analysis.confidence * 100).toStringAsFixed(1)}%\nCal: ${(analysis.nutrition?.calories ?? 0).toStringAsFixed(0)} • C: ${(analysis.nutrition?.carbs ?? 0).toStringAsFixed(1)}g • S: ${(analysis.nutrition?.sugar ?? 0).toStringAsFixed(1)}g • F: ${(analysis.nutrition?.fat ?? 0).toStringAsFixed(1)}g • P: ${(analysis.nutrition?.protein ?? 0).toStringAsFixed(1)}g • Fi: ${(analysis.nutrition?.fiber ?? 0).toStringAsFixed(1)}g',
        );
 
        // Save AI meal plan text for Reports > Meal Plans tab
@@ -236,7 +233,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
               physics: const ClampingScrollPhysics(),
               currentStep: _currentStep,
               onStepContinue: () {
-                if (_currentStep < 4) {
+                if (_currentStep < 3) {
                   setState(() => _currentStep++);
                 } else {
                   _analyzeFood();
@@ -250,7 +247,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                   children: [
                     ElevatedButton(
                       onPressed: details.onStepContinue,
-                      child: Text(_currentStep == 4 ? 'Analyze' : 'Next'),
+            child: Text(_currentStep == 3 ? 'Analyze' : 'Next'),
                     ),
                     if (_currentStep > 0) ...[
                       const SizedBox(width: 12),
@@ -299,18 +296,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                   isActive: _currentStep >= 0,
                 ),
                 Step(
-                  title: const Text('Food Name'),
-                  content: TextField(
-                    controller: _foodNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Food Name',
-                      hintText: 'Enter the name of the food',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  isActive: _currentStep >= 1,
-                ),
-                Step(
                   title: const Text('Cooking Method'),
                   content: Column(
                     children: [
@@ -348,7 +333,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                       ],
                     ],
                   ),
-                  isActive: _currentStep >= 2,
+          isActive: _currentStep >= 1,
                 ),
                 Step(
                   title: const Text('Oil Usage'),
@@ -370,7 +355,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                           },
                         )
                       : const Text('No oil usage for raw food'),
-                  isActive: _currentStep >= 3,
+          isActive: _currentStep >= 2,
                 ),
                 Step(
                   title: const Text('Portion & Notes'),
@@ -404,7 +389,7 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                       ),
                     ],
                   ),
-                  isActive: _currentStep >= 4,
+          isActive: _currentStep >= 3,
                 ),
               ],
             ),
@@ -435,6 +420,9 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
     final calories = (_analysisResult!['calories'] as num).toDouble();
     final carbs = (_analysisResult!['carbs'] as num).toDouble();
     final sugar = (_analysisResult!['sugar'] as num).toDouble();
+  final protein = (_analysisResult!['protein'] as num?)?.toDouble() ?? 0.0;
+  final fat = (_analysisResult!['fat'] as num?)?.toDouble() ?? 0.0;
+  final fiber = (_analysisResult!['fiber'] as num?)?.toDouble() ?? 0.0;
     final impact = (_analysisResult!['glucoseImpact'] as num).toDouble();
     final recs = (_analysisResult!['recommendations'] as List?)?.map((e) => e.toString()).toList() ?? [];
     return Card(
@@ -474,6 +462,18 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
                         ),
                         Text(
                           'Sugar: ${sugar.toStringAsFixed(1)} g',
+                          style: TextStyle(fontSize: 15, color: Colors.blue[700]),
+                        ),
+                        Text(
+                          'Protein: ${protein.toStringAsFixed(1)} g',
+                          style: TextStyle(fontSize: 15, color: Colors.blue[700]),
+                        ),
+                        Text(
+                          'Fat: ${fat.toStringAsFixed(1)} g',
+                          style: TextStyle(fontSize: 15, color: Colors.blue[700]),
+                        ),
+                        Text(
+                          'Fiber: ${fiber.toStringAsFixed(1)} g',
                           style: TextStyle(fontSize: 15, color: Colors.blue[700]),
                         ),
                       ],
@@ -567,10 +567,6 @@ class _FoodScannerScreenState extends State<FoodScannerScreen> {
       b.writeln('- ${m.mealType}: ${m.name} • ${m.portionGrams}g • Cal ${m.calories.toStringAsFixed(0)} • C ${m.carbs.toStringAsFixed(1)} • S ${m.sugar.toStringAsFixed(1)}');
     }
     b.writeln('');
-    b.writeln('Lifestyle:');
-    b.writeln('• Exercise: ${plan.lifestylePlan.exercise}');
-    b.writeln('• Hydration: ${plan.lifestylePlan.hydration}');
-    b.writeln('• Sleep: ${plan.lifestylePlan.sleep}');
     if (plan.notes.isNotEmpty) {
       b.writeln('');
       b.writeln('Notes: ${plan.notes}');

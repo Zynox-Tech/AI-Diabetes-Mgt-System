@@ -106,6 +106,7 @@ class _FoodAnalysisScreenState extends State<FoodAnalysisScreen> {
 					Text('Calories: ${analysis!.nutrition!.calories.toStringAsFixed(1)}'),
 					Text('Carbs: ${analysis!.nutrition!.carbs.toStringAsFixed(1)} g'),
 					Text('Sugar: ${analysis!.nutrition!.sugar.toStringAsFixed(1)} g'),
+					Text('Fiber: ${analysis!.nutrition!.fiber.toStringAsFixed(1)} g'),
 					Text('Protein: ${analysis!.nutrition!.protein.toStringAsFixed(1)} g'),
 					Text('Fat: ${analysis!.nutrition!.fat.toStringAsFixed(1)} g'),
 				]))),
@@ -116,11 +117,11 @@ class _FoodAnalysisScreenState extends State<FoodAnalysisScreen> {
 				if (plan != null) Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children:[
 					const Text('Meal Plan', style: TextStyle(fontWeight: FontWeight.bold)),
 					...plan!.mealPlan.map((m)=> ListTile(title: Text('${m.mealType}: ${m.name}'), subtitle: Text('${m.portionGrams} g  C:${m.carbs}  S:${m.sugar}  Cal:${m.calories}'))),
-					const Divider(),
-					const Text('Lifestyle', style: TextStyle(fontWeight: FontWeight.bold)),
-					Text('Exercise: ${plan!.lifestylePlan.exercise}'),
-					Text('Hydration: ${plan!.lifestylePlan.hydration}'),
-					Text('Sleep: ${plan!.lifestylePlan.sleep}'),
+					if (plan!.notes.isNotEmpty) ...[
+						const Divider(),
+						const Text('Notes', style: TextStyle(fontWeight: FontWeight.bold)),
+						Text(plan!.notes),
+					],
 				]))),
 			],
 		);
