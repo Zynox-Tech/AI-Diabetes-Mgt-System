@@ -354,13 +354,17 @@ JSON example:
 	Future<Map<String, dynamic>> _geminiGenerateWithFallback({required String apiKey, required Map<String, dynamic> body, required String contextLabel}) async {
 		final headers = {'Content-Type': 'application/json'};
 		final models = <String>[
-			// Prefer stable, widely-available IDs; avoid '-latest' aliases that may resolve
-			// to versions not enabled in some projects (e.g., -002) and cause 404s.
-			'gemini-1.5-flash',
-			'gemini-1.5-flash-8b',
-			'gemini-1.5-pro',
+			// Use models that your project lists under GET /v1/models (no 'models/' prefix here)
+			// Prefer stable IDs and avoid '-latest' aliases that might map to versions you don't have.
+			'gemini-2.5-flash',
+			'gemini-2.5-pro',
+			'gemini-2.5-flash-lite',
+			'gemini-2.0-flash',
+			'gemini-2.0-flash-001',
+			'gemini-2.0-flash-lite',
+			'gemini-2.0-flash-lite-001',
 		];
-		final apiVersions = <String>['v1beta', 'v1'];
+		final apiVersions = <String>['v1', 'v1beta'];
 		Object? lastErrBody;
 		int? lastStatus;
 		for (final ver in apiVersions) {
@@ -393,8 +397,8 @@ JSON example:
 			}
 		} catch (_) {}
 		// Add hint for 404 model not found/access issues
-		if ((lastStatus == 404) && msg.contains('Model')) {
-			msg += ' • Tip: Enable "Generative Language API" in your GCP project and use a supported model ID like gemini-1.5-flash. Avoid -latest/-002 variants if not enabled.';
+		if (lastStatus == 404) {
+			msg += ' • Tip: Confirm which models your project lists under GET /v1/models and use those IDs (e.g., gemini-2.5-flash). Do not include the "models/" prefix in the path segment and avoid -latest/-002 aliases unless enabled.';
 		}
 		throw Exception(msg);
 	}
